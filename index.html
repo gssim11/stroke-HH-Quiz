@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>시각 경로 및 반맹증 임상 추론 퀴즈 - 안산대학교 물리치료학과</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM (Core) -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- Babel (for JSX compilation in browser) -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Pretendard 폰트 로드 및 기본 스타일 */
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.8/dist/web/variable/pretendardvariable.css');
+    
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #f8fafc;
+    }
+    
+    .quiz-app-container { font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; }
+    .option-btn { transition: all 0.2s ease-in-out; }
+    .option-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+    .fade-in { animation: fadeIn 0.3s ease-in-out forwards; }
+    
+    @keyframes fadeIn { 
+      from { opacity: 0; transform: translateY(10px); } 
+      to { opacity: 1; transform: translateY(0); } 
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect } = React;
+
+    // --- SVG 아이콘 내장 (Lucide-react 대체, 로딩 안정성 최적화) ---
+    const IconPaths = {
+      Brain: <React.Fragment><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M17.599 6.5a3 3 0 0 0 .399-1.375"/><path d="M6.002 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M19.938 10.5a4 4 0 0 1 .585.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M19.967 17.484A4 4 0 0 1 18 18"/></React.Fragment>,
+      Lightbulb: <React.Fragment><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.2 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></React.Fragment>,
+      Key: <React.Fragment><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></React.Fragment>,
+      ArrowRight: <React.Fragment><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></React.Fragment>,
+      Award: <React.Fragment><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></React.Fragment>,
+      RefreshCw: <React.Fragment><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></React.Fragment>,
+      Check: <React.Fragment><polyline points="20 6 9 17 4 12"/></React.Fragment>,
+      X: <React.Fragment><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></React.Fragment>,
+      CheckCircle2: <React.Fragment><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></React.Fragment>,
+      AlertTriangle: <React.Fragment><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></React.Fragment>
+    };
+
+    const createIcon = (name) => ({ size = 24, className = '', strokeWidth = 2, color = 'currentColor', fill = 'none' }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill={fill} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`lucide lucide-${name.toLowerCase()} ${className}`}>
+        {IconPaths[name]}
+      </svg>
+    );
+
+    const Brain = createIcon('Brain');
+    const Lightbulb = createIcon('Lightbulb');
+    const Key = createIcon('Key');
+    const ArrowRight = createIcon('ArrowRight');
+    const Award = createIcon('Award');
+    const RefreshCw = createIcon('RefreshCw');
+    const Check = createIcon('Check');
+    const X = createIcon('X');
+    const CheckCircle2 = createIcon('CheckCircle2');
+    const AlertTriangle = createIcon('AlertTriangle');
+
+    // --- 시각 경로 및 반맹증 임상 추론 퀴즈 데이터 (교체 완료) ---
+    const quizData = [
+      {
+        "question": "망막에 맺힌 시각 정보가 뒤통수엽의 시각 겉질로 전달되는 해부학적 경로를 올바른 순서대로 나열한 것은?",
+        "answerOptions": [
+          {
+            "text": "시각신경 → 시각로 → 시각교차 → 가쪽무릎핵 → 시각부챗살",
+            "rationale": "시각신경이 시각교차를 거친 후에 시각로가 됩니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "시각신경 → 시각교차 → 시각로 → 가쪽무릎핵 → 시각부챗살",
+            "rationale": "망막에서 출발한 정보는 시각신경(Optic nerve), 시각교차(Optic chiasm), 시각로(Optic tract), 시상의 가쪽무릎핵(LGN), 시각부챗살(Optic radiation)을 거쳐 시각 겉질에 도달합니다.",
+            "isCorrect": true
+          },
+          {
+            "text": "시각로 → 시각교차 → 시각신경 → 시각부챗살 → 가쪽무릎핵",
+            "rationale": "구조물의 순서가 역방향이거나 뒤섞여 있습니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "시각신경 → 가쪽무릎핵 → 시각교차 → 시각로 → 시각부챗살",
+            "rationale": "시각 정보는 시상(가쪽무릎핵)에 도달하기 전에 먼저 시각교차와 시각로를 통과해야 합니다.",
+            "isCorrect": false
+          }
+        ],
+        "hint": "양쪽 눈에서 모인 신경이 가장 먼저 만나서 교차하는 'X'자 모양의 구조물이 두 번째에 위치해야 합니다."
+      },
+      {
+        "question": "우측 중간대뇌동맥(MCA) 폐색으로 인해 우측 시각로(Optic tract)가 완전히 손상된 환자에게서 나타나는 전형적인 시야 결손 양상은?",
+        "answerOptions": [
+          {
+            "text": "우측 같은쪽반맹 (Right homonymous hemianopia)",
+            "rationale": "우측 뇌 병변은 반대편인 '좌측' 시야 결손을 유발합니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "좌측 같은쪽반맹 (Left homonymous hemianopia)",
+            "rationale": "우측 시각로는 양쪽 눈이 바라보는 '좌측 시야' 정보를 전담하므로, 손상 시 양안 모두에서 좌측 시야가 소실됩니다.",
+            "isCorrect": true
+          },
+          {
+            "text": "양귀쪽반맹 (Bitemporal hemianopia)",
+            "rationale": "양귀쪽반맹은 시각로가 아닌 시각교차가 정중앙에서 압박받을 때 발생합니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "우측 눈의 완전 실명",
+            "rationale": "시각신경(Optic nerve) 손상 시에 한쪽 눈의 실명이 발생하며, 시각교차 이후 병변은 양안의 일부 시야 결손을 유발합니다.",
+            "isCorrect": false
+          }
+        ],
+        "hint": "우측 뇌는 몸의 왼쪽을 지배하듯, 시야 역시 양쪽 눈이 바라보는 '왼쪽 세계'를 담당합니다."
+      },
+      {
+        "question": "한쪽 눈(예: 우안)의 시각신경(Optic nerve)이 완전히 절단되거나 압박받았을 때 나타나는 시야 결손 양상은?",
+        "answerOptions": [
+          {
+            "text": "양안의 좌측 같은쪽반맹",
+            "rationale": "이는 시각교차 이후 우측 뇌 경로 손상 시 발생합니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "양귀쪽반맹",
+            "rationale": "이는 시각교차 정중앙 손상 시 발생합니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "우안의 완전 실명 (Monocular blindness)",
+            "rationale": "시각교차 지점(정보가 나뉘기 전)보다 앞쪽에서 단일 시각신경이 손상되면, 해당 안구 자체로 들어오는 모든 시각 정보가 차단되어 한쪽 눈의 실명을 초래합니다.",
+            "isCorrect": true
+          },
+          {
+            "text": "양안의 우측 같은쪽반맹",
+            "rationale": "이는 시각교차 이후 좌측 뇌 경로 손상 시 발생합니다.",
+            "isCorrect": false
+          }
+        ],
+        "hint": "시각교차 지점(정보가 나뉘기 전)보다 앞쪽에서 신경이 끊어지면, 해당 안구의 카메라 선 자체가 뽑힌 것과 같습니다."
+      },
+      {
+        "question": "물리치료 임상 환경에서 같은쪽반맹을 동반한 우측 편마비 환자의 보행 훈련 시, 가장 우선적으로 고려해야 할 중재 전략은?",
+        "answerOptions": [
+          {
+            "text": "시야가 보이지 않는 우측(마비측)에 갑작스러운 자극을 주어 놀라게 함.",
+            "rationale": "안 보이는 쪽에서 갑자기 접근하면 환자가 깜짝 놀라 낙상 위험이 증가합니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "보이지 않는 사각지대(우측) 환경을 인지할 수 있도록, 고개를 우측으로 적극적으로 돌려 파악하게 하는 시각적 훑기(Visual scanning) 훈련을 실시함.",
+            "rationale": "우측 편마비 환자는 좌뇌 손상이므로 우측 같은쪽반맹이 동반됩니다. 보행 시 사각지대인 우측 환경을 파악하기 위해 스스로 고개를 우측으로 돌려 시야를 확보하는 훈련이 낙상 방지에 필수적입니다.",
+            "isCorrect": true
+          },
+          {
+            "text": "시각적 보상을 차단하기 위해 안대를 착용시키고 체성 감각에 의존하여 걷게 함.",
+            "rationale": "안전이 보장되지 않은 상태에서 시각을 차단하는 것은 매우 위험합니다.",
+            "isCorrect": false
+          },
+          {
+            "text": "시야 결손 측의 물체를 모두 치워버리고 좁은 복도에서만 보행 훈련을 실시함.",
+            "rationale": "장기적으로 환자의 환경 적응 능력을 저하시키는 부적절한 중재입니다.",
+            "isCorrect": false
+          }
+        ],
+        "hint": "환자의 마비 측(우측) 공간은 현재 시각적으로 정보가 단절된 '사각지대'입니다. 이를 극복하려면 환자가 스스로 사각지대를 확인하는 능동적 움직임이 필요합니다."
+      }
+    ];
+
+    function QuizApp() {
+      const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+      const [score, setScore] = useState(0);
+      const [isAnswered, setIsAnswered] = useState(false);
+      const [showHint, setShowHint] = useState(false);
+      const [isFinished, setIsFinished] = useState(false);
+      const [selectedOption, setSelectedOption] = useState(null);
+
+      // MathJax-like variable formatting (if needed)
+      const formatText = (text) => {
+        if (!text) return "";
+        return text.replace(/\$([^\$]+)\$/g, (match, p1) => {
+          let formatted = p1.replace('\\beta', 'β').replace('\\delta', 'δ');
+          return formatted;
+        });
+      };
+
+      // Shuffle options for the current question
+      const shuffledOptions = useMemo(() => {
+        const currentQ = quizData[currentQuestionIndex];
+        if (!currentQ) return [];
+        
+        const options = [...currentQ.answerOptions];
+        for (let i = options.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [options[i], options[j]] = [options[j], options[i]];
+        }
+        return options;
+      }, [currentQuestionIndex]);
+
+      // Handle option click
+      const handleOptionSelect = (option) => {
+        if (isAnswered) return;
+        
+        setIsAnswered(true);
+        setSelectedOption(option);
+        setShowHint(false); // Hide hint when answered
+        
+        if (option.isCorrect) {
+          setScore(prev => prev + 1);
+        }
+      };
+
+      const nextQuestion = () => {
+        if (currentQuestionIndex < quizData.length - 1) {
+          setCurrentQuestionIndex(prev => prev + 1);
+          setIsAnswered(false);
+          setSelectedOption(null);
+          setShowHint(false);
+        } else {
+          setIsFinished(true);
+        }
+      };
+
+      const restartQuiz = () => {
+        setCurrentQuestionIndex(0);
+        setScore(0);
+        setIsAnswered(false);
+        setIsFinished(false);
+        setSelectedOption(null);
+        setShowHint(false);
+      };
+
+      if (isFinished) {
+        return (
+          <div className="quiz-app-container text-slate-800 antialiased min-h-screen flex flex-col bg-slate-50">
+            <header className="bg-blue-900 text-white shadow-md py-6 px-4">
+              <div className="max-w-3xl mx-auto flex items-center gap-4">
+                <Brain className="w-10 h-10 text-blue-300" strokeWidth={2} />
+                <div>
+                  <h1 className="text-2xl font-bold tracking-tight">신경계물리치료학 심화: 시각 경로 및 반맹증 임상 추론 퀴즈</h1>
+                  <p className="text-blue-200 text-sm mt-1">안산대학교 물리치료학과 심경섭 교수</p>
+                </div>
+              </div>
+            </header>
+
+            <main className="flex-grow flex items-center justify-center p-4 sm:p-6">
+              <div className="max-w-2xl w-full bg-white rounded-2xl shadow-xl border border-slate-200 p-8 text-center fade-in">
+                <div className="w-24 h-24 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-6">
+                  <Award size={48} strokeWidth={2} />
+                </div>
+                <h2 className="text-3xl font-bold text-slate-900 mb-2">학습 완료!</h2>
+                <p className="text-slate-600 mb-8">시각 경로 및 반맹증 관련 퀴즈를 모두 마쳤습니다.</p>
+                
+                <div className="bg-slate-50 rounded-xl p-6 mb-8 border border-slate-100 inline-block min-w-[250px]">
+                  <div className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-1">최종 점수</div>
+                  <div className="text-5xl font-black text-blue-600">
+                    {score}<span className="text-2xl text-slate-400 font-medium"> / {quizData.length}</span>
+                  </div>
+                </div>
+
+                <div>
+                  <button 
+                    onClick={restartQuiz}
+                    className="bg-blue-900 hover:bg-blue-800 text-white font-bold py-3 px-8 rounded-xl shadow-md transition-colors inline-flex items-center gap-2"
+                  >
+                    <RefreshCw size={18} strokeWidth={2.5} /> 퀴즈 다시 풀기
+                  </button>
+                </div>
+              </div>
+            </main>
+            
+            <footer className="bg-slate-900 py-6 text-center">
+              <p className="text-slate-400 text-sm">© Ansan University, Dept. of Physical Therapy. Prof. Sim Gyeongseop.</p>
+            </footer>
+          </div>
+        );
+      }
+
+      const currentQ = quizData[currentQuestionIndex];
+      const progress = (currentQuestionIndex / quizData.length) * 100;
+
+      return (
+        <div className="quiz-app-container text-slate-800 antialiased min-h-screen flex flex-col bg-slate-50">
+          {/* Header */}
+          <header className="bg-blue-900 text-white shadow-md py-6 px-4 shrink-0">
+            <div className="max-w-3xl mx-auto flex items-center gap-4">
+              <Brain className="w-10 h-10 text-blue-300" strokeWidth={2} />
+              <div>
+                <h1 className="text-2xl font-bold tracking-tight">신경계물리치료학 심화: 시각 경로 및 반맹증 임상 추론 퀴즈</h1>
+                <p className="text-blue-200 text-sm mt-1">안산대학교 물리치료학과 심경섭 교수</p>
+              </div>
+            </div>
+          </header>
+
+          {/* Main Content */}
+          <main className="flex-grow flex items-center justify-center p-4 sm:p-6">
+            <div className="max-w-3xl w-full bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden fade-in">
+              
+              {/* Progress Bar */}
+              <div className="w-full bg-slate-100 h-2">
+                <div 
+                  className="bg-blue-600 h-2 transition-all duration-300" 
+                  style={{ width: `${progress}%` }}
+                ></div>
+              </div>
+
+              <div className="p-6 sm:p-8">
+                {/* Question Section */}
+                <div className="mb-6">
+                  <div className="flex justify-between items-end mb-4">
+                    <span className="text-sm font-bold text-blue-600 uppercase tracking-wider bg-blue-50 px-3 py-1 rounded-full">
+                      Question {currentQuestionIndex + 1} / {quizData.length}
+                    </span>
+                    
+                    {currentQ.hint && !isAnswered && (
+                      <button 
+                        onClick={() => setShowHint(!showHint)}
+                        className="text-amber-500 hover:text-amber-600 text-sm font-medium transition-colors flex items-center gap-1.5"
+                      >
+                        <Lightbulb size={16} /> 힌트 보기
+                      </button>
+                    )}
+                  </div>
+                  
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
+                    {formatText(currentQ.question)}
+                  </h2>
+                  
+                  {/* Hint Box */}
+                  {showHint && !isAnswered && (
+                    <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm fade-in">
+                      <strong className="flex items-center gap-1.5 mb-1">
+                        <Key size={16} /> 임상 힌트:
+                      </strong>
+                      <span className="leading-relaxed">{currentQ.hint}</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Options */}
+                <div className="space-y-3">
+                  {shuffledOptions.map((opt, idx) => {
+                    const isSelected = selectedOption === opt;
+                    
+                    // Determine styling based on state
+                    let btnStyle = "option-btn w-full text-left p-4 rounded-xl border-2 bg-white text-slate-700 font-medium font-sans flex items-start ";
+                    let iconStyle = "inline-flex w-6 h-6 rounded-full bg-slate-100 text-slate-500 items-center justify-center text-sm mr-3 font-bold shrink-0 mt-0.5 ";
+                    let iconContent = String.fromCharCode(65 + idx);
+
+                    if (!isAnswered) {
+                      btnStyle += "border-slate-200 hover:border-blue-300 hover:bg-blue-50 cursor-pointer";
+                    } else {
+                      btnStyle += "cursor-default ";
+                      if (opt.isCorrect) {
+                        btnStyle += "bg-green-50 border-green-500 text-green-800 !bg-[#dcfce7] !border-[#22c55e] !text-[#166534]"; 
+                        iconStyle = "inline-flex w-6 h-6 rounded-full bg-green-200 text-green-700 items-center justify-center text-sm mr-3 font-bold shrink-0 mt-0.5";
+                        iconContent = <Check size={14} strokeWidth={3} />;
+                      } else if (isSelected && !opt.isCorrect) {
+                        btnStyle += "bg-red-50 border-red-500 text-red-800 !bg-[#fee2e2] !border-[#ef4444] !text-[#991b1b]"; 
+                        iconStyle = "inline-flex w-6 h-6 rounded-full bg-red-200 text-red-700 items-center justify-center text-sm mr-3 font-bold shrink-0 mt-0.5";
+                        iconContent = <X size={14} strokeWidth={3} />;
+                      } else {
+                        btnStyle += "border-slate-200 text-slate-400 opacity-50";
+                      }
+                    }
+
+                    return (
+                      <button
+                        key={idx}
+                        disabled={isAnswered}
+                        onClick={() => handleOptionSelect(opt)}
+                        className={btnStyle}
+                      >
+                        <span className={iconStyle}>
+                          {iconContent}
+                        </span>
+                        <span className="leading-relaxed flex-1">{formatText(opt.text)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Rationale Section */}
+                {isAnswered && selectedOption && (
+                  <div className={`mt-6 p-5 rounded-xl border fade-in ${
+                    selectedOption.isCorrect ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'
+                  }`}>
+                    <h3 className={`font-bold text-lg mb-2 flex items-center gap-2 ${
+                      selectedOption.isCorrect ? 'text-green-800' : 'text-red-800'
+                    }`}>
+                      {selectedOption.isCorrect ? (
+                        <><CheckCircle2 size={22} className="text-green-600" /> 정답입니다!</>
+                      ) : (
+                        <><AlertTriangle size={22} className="text-red-600" /> 오답입니다.</>
+                      )}
+                    </h3>
+                    <p className="text-slate-700 leading-relaxed">
+                      {formatText(selectedOption.rationale)}
+                    </p>
+                  </div>
+                )}
+
+                {/* Controls */}
+                {isAnswered && (
+                  <div className="mt-8 flex justify-end fade-in">
+                    <button 
+                      onClick={nextQuestion}
+                      className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl shadow-md transition-colors flex items-center gap-2"
+                    >
+                      {currentQuestionIndex === quizData.length - 1 ? '결과 보기' : '다음 문제'}
+                      {currentQuestionIndex === quizData.length - 1 ? <Award size={18} /> : <ArrowRight size={18} />}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </main>
+
+          <footer className="bg-slate-900 py-6 text-center shrink-0">
+            <p className="text-slate-400 text-sm">© Ansan University, Dept. of Physical Therapy. Prof. Sim Gyeongseop.</p>
+          </footer>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<QuizApp />);
+  </script>
+</body>
+</html>
